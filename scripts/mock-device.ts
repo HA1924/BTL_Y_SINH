@@ -39,7 +39,7 @@ function make(i: number, ms: number, batteryPct: number): Reading {
     ts: new Date(ms).toISOString(),
     pr: finger ? Math.round(pr) : 0,
     spo2: finger ? round1(Math.min(100, spo2)) : 0,
-    battery_v: round1(3.3 + (batteryPct / 100) * 0.9) ,
+    battery_v: round1(6.6 + (batteryPct / 100) * 1.8), // 2 cell 18650 nối tiếp: 6,6–8,4 V
     battery_pct: Math.max(0, Math.round(batteryPct)),
     signal_quality: finger ? round1(0.75 + jitter(0.2)) : 0,
     finger,

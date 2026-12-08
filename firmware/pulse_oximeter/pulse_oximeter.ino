@@ -457,13 +457,8 @@ void updateOncePerSecond() {
 // ================== Mang ==================
 float readBatteryV() {
   uint32_t mv = 0;
-  for (int i = 0; i < 16; i++) mv += analogReadMilliVolts(PIN_BAT);
-  return (mv / 16.0f) / 1000.0f * BAT_DIVIDER;
-}
-
-int batteryPct(float v) {
-  float p = (v - BAT_EMPTY_V) / (BAT_FULL_V - BAT_EMPTY_V) * 100.0f;
-  return (int)lroundf(constrain(p, 0.0f, 100.0f));
+  for (int i = 0; i < 64; i++) mv += analogReadMilliVolts(PIN_BAT);   // 64 lan de giam nhieu ADC
+  return (mv / 64.0f) / 1000.0f * BAT_DIVIDER;
 }
 
 // ================== Pin, coi, LED canh bao ==================
@@ -477,10 +472,19 @@ void drawBattery(int pct) {
 }
 
 // Doc pin, luu vao bien dung chung, cap nhat co pin yeu (co vung tre) va ve lai LCD.
+// Dien ap pin sut tam thoi khi WiFi phat / coi keu, nen lam muot theo thoi gian (EMA, ~25 s voi chu ky 5 s)
+// va chi doi so % hien thi khi lech >= 1 % de khong nhay qua lai.
+const float BAT_SMOOTH = 0.2f;
 void updateBattery() {
+  static float vf = 0;      // dien ap da lam muot
+  static int shown = -1;    // % dang hien
   float v = readBatteryV();
   if (v > 10) v = 10;
-  int pct = batteryPct(v);
+  vf = (vf <= 0) ? v : vf + (v - vf) * BAT_SMOOTH;
+  v = vf;
+  float p = constrain((v - BAT_EMPTY_V) / (BAT_FULL_V - BAT_EMPTY_V) * 100.0f, 0.0f, 100.0f);
+  if (shown < 0 || fabsf(p - shown) >= 1.0f) shown = (int)lroundf(p);
+  int pct = shown;
   portENTER_CRITICAL(&batMux);
   bat.v = v;
   bat.pct = pct;
