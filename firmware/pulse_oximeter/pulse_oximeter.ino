@@ -36,11 +36,27 @@ const int PIN_SCL = 22;
 
 const uint32_t FINGER_IR_THRESHOLD = 50000;   // chinh theo so do thuc te
 
-// Pin: cau chia ap 100k/100k tu cuc + pin vao GPIO34 (ADC1, dung duoc khi bat WiFi)
+// Pin 2S (2 cell Li-ion noi tiep): cau chia ap R1 = 100k (tu cuc +), R2 = 33k (xuong GND) vao GPIO34
+// (ADC1, dung duoc khi bat WiFi). Pin day 8,4 V -> ~2,08 V tai GPIO34, an toan cho ESP32.
 const int   PIN_BAT     = 34;
-const float BAT_DIVIDER = 2.0f;    // (R1 + R2) / R2
-const float BAT_EMPTY_V = 3.30f;   // 0 %
-const float BAT_FULL_V  = 4.20f;   // 100 %
+const float BAT_DIVIDER = 133.0f / 33.0f;   // (R1 + R2) / R2 ~ 4,03
+const float BAT_EMPTY_V = 6.60f;   // 0 %   (3,3 V/cell)
+const float BAT_FULL_V  = 8.40f;   // 100 % (4,2 V/cell)
+
+// Coi va LED canh bao
+const int PIN_BUZZER    = 25;   // coi active qua transistor S8050, HIGH = keu
+const int PIN_ALARM_LED = 33;   // HIGH = sang
+
+const int      BAT_LOW_PCT          = 20;      // duoi muc nay: bao pin yeu
+const int      BAT_RECOVER_PCT      = 25;      // vung tre: chi het bao khi pin >= muc nay
+const uint32_t BAT_READ_INTERVAL_MS = 5000;    // doc pin + ve "PIN xx%" moi 5 s
+
+const uint32_t ALARM_ON_MS      = 200;     // canh bao do: keu 200 ms ...
+const uint32_t ALARM_PERIOD_MS  = 1000;    // ... trong moi chu ky 1 s (200 bat / 800 tat)
+const uint32_t BAT_BEEP_MS      = 100;     // pin yeu: 2 tieng ngan 100 ms, cach nhau 100 ms
+const uint32_t BAT_BEEP_GAP_MS  = 100;
+const uint32_t BAT_BEEP_EVERY_MS = 30000;  // lap lai moi 30 s
+const uint32_t BOOT_BEEP_MS     = 100;     // khoi dong: keu 1 tieng de kiem tra phan cung
 
 const uint32_t SEND_INTERVAL_MS = 5000;
 const uint32_t WAVE_INTERVAL_MS = 1000;   // goi song PPG len web moi 1 s
@@ -85,7 +101,17 @@ bool  haveVitals = false;
 float hrShow = 0, spo2Show = 0, piShow = 0, rShow = 0;
 int   hrMax = -1, hrMin = 1000, spMax = -1, spMin = 1000;
 int   alarmSeconds = 0;
+int   statusLevel = -1;   // muc o trang thai lan cap nhat gan nhat: -1 khong do, 0 on dinh, 1 chu y, 2 canh bao
 bool  finger = false;
+
+// Pin: loop() doc moi 5 s, netTask dung lai khi gui (bao ve bang batMux)
+struct BatState { float v; int pct; };
+BatState bat = {0, 0};
+portMUX_TYPE batMux = portMUX_INITIALIZER_UNLOCKED;
+bool     batLow = false;        // chi loop() dung
+uint32_t batLowStart = 0;
+bool     measAlarmOn = false;
+uint32_t measAlarmStart = 0;
 
 int waveX = WAVE_X0 + 1;
 int waveYPrev = WAVE_TOP + WAVE_H / 2;
@@ -409,6 +435,7 @@ void updateOncePerSecond() {
   } else {
     alarmSeconds = 0;
   }
+  statusLevel = level;
   drawStatus(level, quality);
   drawNet();
 
@@ -439,6 +466,52 @@ int batteryPct(float v) {
   return (int)lroundf(constrain(p, 0.0f, 100.0f));
 }
 
+// ================== Pin, coi, LED canh bao ==================
+// "PIN xx%" o hang tren cung, giua "BTL Y SINH" va trang thai mang. Do dai co dinh 8 ky tu
+// nen ve de len la xoa duoc so cu.
+void drawBattery(int pct) {
+  gfx->setTextSize(1);
+  gfx->setTextColor(batLow ? C_RED : C_GRAY, C_BLACK);
+  gfx->setCursor(100, 6);
+  gfx->printf("PIN %3d%%", pct);
+}
+
+// Doc pin, luu vao bien dung chung, cap nhat co pin yeu (co vung tre) va ve lai LCD.
+void updateBattery() {
+  float v = readBatteryV();
+  if (v > 10) v = 10;
+  int pct = batteryPct(v);
+  portENTER_CRITICAL(&batMux);
+  bat.v = v;
+  bat.pct = pct;
+  portEXIT_CRITICAL(&batMux);
+
+  if (!batLow && pct < BAT_LOW_PCT) { batLow = true; batLowStart = millis(); }
+  else if (batLow && pct >= BAT_RECOVER_PCT) batLow = false;
+  drawBattery(pct);
+}
+
+// Goi moi vong loop(), chi dung millis(). Uu tien canh bao do hon pin yeu.
+void updateAlerts() {
+  uint32_t now = millis();
+  bool buzz = false, led = false;
+  if (finger && statusLevel == 2) {
+    if (!measAlarmOn) { measAlarmOn = true; measAlarmStart = now; }   // tieng dau keu ngay
+    buzz = led = (now - measAlarmStart) % ALARM_PERIOD_MS < ALARM_ON_MS;
+  } else {
+    measAlarmOn = false;
+    if (batLow) {
+      led = true;
+      uint32_t ph = (now - batLowStart) % BAT_BEEP_EVERY_MS;
+      const uint32_t b2 = BAT_BEEP_MS + BAT_BEEP_GAP_MS;
+      buzz = ph < BAT_BEEP_MS || (ph >= b2 && ph < b2 + BAT_BEEP_MS);
+    }
+  }
+  static int lastBuzz = -1, lastLed = -1;
+  if (buzz != lastBuzz) { digitalWrite(PIN_BUZZER, buzz ? HIGH : LOW); lastBuzz = buzz; }
+  if (led != lastLed)   { digitalWrite(PIN_ALARM_LED, led ? HIGH : LOW); lastLed = led; }
+}
+
 void sendReading() {
   time_t now = time(nullptr);
   if (now < 1700000000) {           // chua dong bo NTP thi chua gui
@@ -455,14 +528,17 @@ void sendReading() {
   s = snap;
   portEXIT_CRITICAL(&snapMux);
 
-  float bv = readBatteryV();
-  if (bv > 10) bv = 10;
+  BatState b;
+  portENTER_CRITICAL(&batMux);
+  b = bat;
+  portEXIT_CRITICAL(&batMux);
+
   char body[320];
   snprintf(body, sizeof(body),
            "{\"device_id\":\"%s\",\"ts\":\"%s\",\"pr\":%d,\"spo2\":%d,"
            "\"battery_v\":%.2f,\"battery_pct\":%d,\"signal_quality\":%.2f,\"finger\":%s,"
            "\"r\":%.4f,\"pi\":%.2f}",
-           DEVICE_ID, ts, s.pr, s.spo2, bv, batteryPct(bv), s.quality,
+           DEVICE_ID, ts, s.pr, s.spo2, b.v, b.pct, s.quality,
            s.valid ? "true" : "false", s.r, s.pi);
 
   HTTPClient http;
@@ -563,6 +639,17 @@ void setup() {
   drawNoFingerMessage(true);
 
   analogSetPinAttenuation(PIN_BAT, ADC_11db);
+  updateBattery();   // co so pin truoc khi netTask gui ban ghi dau tien
+
+  // Kiem tra coi + LED: 1 tieng 100 ms. delay() o setup() khong anh huong lay mau.
+  pinMode(PIN_BUZZER, OUTPUT);
+  pinMode(PIN_ALARM_LED, OUTPUT);
+  digitalWrite(PIN_BUZZER, HIGH);
+  digitalWrite(PIN_ALARM_LED, HIGH);
+  delay(BOOT_BEEP_MS);
+  digitalWrite(PIN_BUZZER, LOW);
+  digitalWrite(PIN_ALARM_LED, LOW);
+
   xTaskCreatePinnedToCore(netTask, "net", 8192, nullptr, 1, nullptr, 0);
 
   Wire.begin(PIN_SDA, PIN_SCL);
@@ -624,4 +711,12 @@ void loop() {
     drawHeart(134, 88, C_SEG_OFF);
     heartLit = false;
   }
+
+  static uint32_t lastBat = millis();
+  if (millis() - lastBat >= BAT_READ_INTERVAL_MS) {
+    lastBat = millis();
+    updateBattery();
+  }
+
+  updateAlerts();
 }

@@ -205,4 +205,6 @@ class LocalStore implements Store {
 // One instance per process (Next dev may load this module in several bundles).
 // Đổi tên khóa khi thêm hàm vào Store, để `next dev` đang chạy không giữ object cũ thiếu hàm.
 const g = globalThis as unknown as { __storeV2?: Store };
-export const store: Store = (g.__storeV2 ??= new LocalStore(path.join(process.cwd(), "data", "readings.ndjson")));
+export const store: Store = (g.__storeV2 ??= new LocalStore(path.join(/* turbopackIgnore: true */ process.cwd(), "data", "readings.ndjson")));
+// turbopackIgnore: không cho Turbopack theo dõi data/*.ndjson, nếu không mỗi lần ghi
+// dữ liệu `next dev` lại biên dịch và làm trang tải lại (giật).
