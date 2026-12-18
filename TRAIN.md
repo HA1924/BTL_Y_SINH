@@ -143,7 +143,14 @@ Thanh **Số điểm** và **Số người** trên trang Hiệu chuẩn cho bi�
 
 ---
 
-## 7. Bước tiếp theo
+## 7. Kết quả đã đạt
+
+Nhóm dừng ở **80 điểm từ 5 người**. Kết quả xem trên trang **Mô hình** của web (tự tính lại từ dữ liệu đã thu):
+- Firmware đổi công thức từ `110 − 25 × R` thành **`108,9 − 25 × R`**.
+- Sai số SpO₂ trung bình so với máy tham chiếu: **1,47% → 0,99%**.
+- Nhịp mạch sai trung bình **1,95 bpm**.
+
+## 7b. Bước tiếp theo (bản gốc của kế hoạch)
 
 Khi đã có khoảng 100 điểm từ ít nhất 8 người, gửi file CSV cho bước **huấn luyện** (bước A3 trong `PLAN_2.0.md`):
 - Huấn luyện hồi quy tuyến tính `SpO₂ = a + b × R` bằng Python.

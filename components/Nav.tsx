@@ -8,6 +8,7 @@ const ITEMS = [
   { href: "/export", label: "Xuất dữ liệu", icon: "📊" },
   { href: "/report", label: "Phiếu kết quả", icon: "🧾" },
   { href: "/calibration", label: "Hiệu chuẩn", icon: "🎯" },
+  { href: "/model", label: "Mô hình", icon: "📐" },
 ];
 
 export function Nav() {

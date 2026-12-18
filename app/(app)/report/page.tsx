@@ -22,6 +22,11 @@ type Report = {
 // Giá trị cho <input type="datetime-local"> theo giờ Việt Nam
 const localVN = (ms: number) => new Date(ms + VN_OFFSET_MS).toISOString().slice(0, 16);
 const fromLocalVN = (s: string) => new Date(`${s}:00+07:00`);
+// Cùng ngày thì chỉ ghi ngày một lần: "09:39 – 09:46, 28/11/2026"
+const period = (a: string, b: string) => {
+  const x = fmtVN(a), y = fmtVN(b);
+  return x.slice(0, 10) === y.slice(0, 10) ? `${x.slice(11, 16)} – ${y.slice(11, 16)}, ${x.slice(0, 10)}` : `${x.slice(0, 16)} – ${y.slice(0, 16)}`;
+};
 const vi = (n: number) => String(n).replace(".", ",");
 
 export default function ReportPage() {
@@ -146,7 +151,7 @@ function Sheet({ rep, who, code }: { rep: Report; who: { name: string; age: stri
         </div>
       </header>
 
-      <h1 className="my-4 text-center text-xl font-extrabold uppercase">Phiếu kết quả đo SpO₂ và nhịp mạch</h1>
+      <h1 className="my-4 text-center text-xl font-extrabold">PHIẾU KẾT QUẢ ĐO SpO₂ VÀ NHỊP MẠCH</h1>
 
       <section className="grid grid-cols-[2fr_1fr_1fr] gap-x-4 gap-y-1.5">
         <p>
@@ -159,14 +164,14 @@ function Sheet({ rep, who, code }: { rep: Report; who: { name: string; age: stri
           Giới tính: <b>{who.gender || "………"}</b>
         </p>
         <p>
-          Thời gian đo: <b>{fmtVN(rep.from)}</b> – <b>{fmtVN(rep.to)}</b>
+          Thời gian đo: <b>{period(rep.from, rep.to)}</b>
         </p>
         <p className="col-span-2">
           Thiết bị: <b>{rep.device_id ?? "—"}</b> · {rep.valid}/{rep.total} bản ghi hợp lệ
         </p>
       </section>
 
-      <table className="mt-4 w-full border-collapse">
+      <table className="mt-4 w-[calc(100%-1px)] border-collapse">
         <thead>
           <tr>
             <th className={th}>Chỉ số</th>
@@ -272,6 +277,8 @@ function MiniChart(p: {
         />
         <YAxis
           domain={p.k === "pr" ? [(v: number) => Math.min(40, Math.floor(v / 10) * 10), (v: number) => Math.max(140, Math.ceil(v / 10) * 10)] : [(v: number) => Math.min(85, Math.floor(v)), 100]}
+          ticks={p.k === "spo2" && p.points.every((x) => x.spo2 >= 85) ? [85, 90, 95, 100] : undefined}
+          tickCount={6}
           tick={{ fill: "#334155", fontSize: 10 }}
           axisLine={false}
           tickLine={false}

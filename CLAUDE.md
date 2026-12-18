@@ -18,6 +18,7 @@ Next.js 16 (App Router, TypeScript) · Tailwind v4 · Recharts · exceljs · tsx
 - `app/api/`: `ingest`, `auth/login`, `auth/logout`, `latest`, `readings?range=1h|24h`, `alerts`, `export?from&to`, `report?from&to` (ISO8601, tối đa 24 giờ).
 - Sóng mạch PPG trực tiếp: firmware POST `/api/wave` mỗi giây (`X-Device-Key`, `{fs:25, s:[...]}`, trả 204); `lib/wave.ts` chỉ giữ ~20 giây trong RAM, không ghi file; `components/PpgWave.tsx` vẽ canvas, phát lại trễ 1,5 giây. Proxy cho POST `/api/wave` đi qua không cần đăng nhập, GET thì cần.
 - `/calibration` + `app/api/calibration` (GET, `?format=csv`, POST, DELETE `?id=`): thu điểm hiệu chuẩn, lưu ở `data/calibration.ndjson`. Chỉ cho lưu khi `lib/calibration.ts` `summarizeWindow()` báo sẵn sàng (trực tuyến, có ngón tay, ≥ 2 bản ghi có `r`, chất lượng ≥ 0,5, R dao động ≤ 10% trong 15 giây).
+- `/model` + `app/api/model` + `lib/model.ts` `analyze()`: kết quả hiệu chuẩn tính lại từ `data/calibration.ndjson` (so sánh công thức cũ, hiệu chỉnh hệ số chặn, hồi quy 2 hệ số, đoán bằng trung bình; kiểm tra bỏ từng người; theo từng người; sai số PR). `FW_A`, `FW_B` trong `lib/model.ts` phải khớp `SPO2_A`, `SPO2_B` trong firmware.
 - Phiếu kết quả: chỉ logo trường, không có mục kết luận y khoa, thông tin người đo không lưu; ghi "Sinh viên thực hiện: Dương Hoàng Anh, Phạm Đức Hảo". Kế hoạch tiếp theo xem `PLAN_2.0.md`.
 - `scripts/mock-device.ts` (`npm run mock`, `--backfill=7`), `scripts/selftest.ts` (`npm run selftest`).
 
@@ -33,7 +34,9 @@ Next.js 16 (App Router, TypeScript) · Tailwind v4 · Recharts · exceljs · tsx
   - Mất kết nối: không có bản ghi quá 15 giây.
 - Múi giờ hiển thị và xuất file: Asia/Ho_Chi_Minh.
 - File Excel có 2 sheet "Du lieu" và "Canh bao"; khoảng tối đa 31 ngày.
-- Chưa làm: nhiệt độ, ML.
+- ML (hồi quy tuyến tính) đã xong: 80 điểm / 5 người, SpO₂ tham chiếu 96–100%. Firmware dùng `SpO₂ = 108,9 − 25·R` (chỉ hiệu chỉnh hệ số chặn; hệ số góc giữ theo tài liệu vì dữ liệu không đủ rộng). MAE 1,47% → 0,99%; PR sai 1,95 bpm. Không tạo dữ liệu giả cho hiệu chuẩn; dữ liệu mô phỏng (nếu có) phải tách file và ghi nhãn rõ.
+- Chưa làm: nhiệt độ.
+- Phần cứng (firmware `firmware/pulse_oximeter/`): MAX30102 I2C 21/22, LCD ILI9341 song song 8 bit, pin 2S 18650 qua cầu chia 100k/33k vào GPIO34 (6,6–8,4 V, % làm mượt EMA), còi chủ động qua S8050 ở GPIO25, LED cảnh báo GPIO33. Chưa có nút tắt còi.
 
 ## Giao diện
 - Bám template trong `design/` (anh1 = dashboard, anh2 = xuất dữ liệu, anh3 = cảnh báo). Không tự đổi bố cục, màu hay font.
@@ -51,7 +54,7 @@ Next.js 16 (App Router, TypeScript) · Tailwind v4 · Recharts · exceljs · tsx
 - Giai đoạn này chỉ chạy localhost, **chưa dùng Supabase**. Sau này chuyển sang Vercel + Supabase bằng cách viết bản cài đặt mới cho `Store` và `Auth`; giao diện không phải sửa.
 - Không thêm tính năng ngoài yêu cầu: đăng ký, quên mật khẩu, dark mode, đa thiết bị.
 - Không ghi secret thật vào code, tài liệu hay log. Secret chỉ để trong `.env.local` (đã gitignore).
-- Chỉ sửa trong `web/`. Không đụng `firmware/`, `ml/`, `hardware/`, `docs/`.
+- Chỉ sửa trong `web/`. Không đụng `ml/`, `hardware/`, `docs/`. Firmware nằm trong `web/firmware/`: sửa được khi người dùng yêu cầu; không biên dịch được ở máy này nếu thiếu `secrets.h`.
 - Hỏi trước khi xóa file hoặc thêm dependency.
 
 ## Kiểm tra trước khi báo xong

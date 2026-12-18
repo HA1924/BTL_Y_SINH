@@ -5,6 +5,7 @@ import { signToken, verifyToken } from "../lib/auth";
 import { parseDayVN, fmtVN } from "../lib/format";
 import { summarizeWindow } from "../lib/calibration";
 import { pushWave, readWave } from "../lib/wave";
+import { analyze } from "../lib/model";
 
 process.env.SESSION_SECRET = "selftest-secret-0123456789abcdef";
 const T0 = Date.parse("2026-01-01T00:00:00Z");
@@ -70,5 +71,18 @@ pushWave(25, [4, 5], 1500);
 assert.deepEqual(readWave(s0, 1500).samples, [4, 5]);
 assert.deepEqual(readWave(s0 + 2, 1500).samples, []);
 assert.equal(readWave(s0, 5000).live, false);
+
+// Mô hình: dữ liệu theo đúng SpO₂ = 108 − 25R thì học lại được hệ số chặn 108, sai số 0
+const cal = (subject: string, r: number) => ({
+  id: subject + r, ts: "", subject, note: "", ref_spo2: 108 - 25 * r, ref_pr: 80, r, pi: 2, dev_spo2: 0, dev_pr: 81, quality: 1, n: 3,
+});
+const rep = analyze([cal("A", 0.4), cal("A", 0.44), cal("B", 0.48), cal("B", 0.52), cal("C", 0.56)])!;
+assert.equal(rep.people, 3);
+assert.equal(rep.intercept.a, 108);
+assert.equal(rep.intercept.err.mae, 0);
+assert.equal(rep.intercept.losoMae, 0);
+assert.equal(rep.old.bias, 2); // 110 đọc cao hơn 2 điểm
+assert.equal(rep.pr!.mae, 1);
+assert.equal(analyze([]), null);
 
 console.log("selftest OK");

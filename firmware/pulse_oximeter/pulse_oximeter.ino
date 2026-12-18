@@ -5,7 +5,9 @@
 // Thuat toan do (giu nguyen tu sketch spo2_display):
 //  - Lay mau 50 Hz, loc DC bang IIR, loc thong thap ~3 Hz
 //  - Moi 1 s xet cua so 4 s (200 mau): tim dinh, HR = trung vi khoang giua dinh
-//  - SpO2 = 110 - 25*R, R = (AC/DC)do / (AC/DC)IR  (chua hieu chuan)
+//  - SpO2 = SPO2_A - SPO2_B*R, R = (AC/DC)do / (AC/DC)IR
+//    Hieu chuan: hoi quy tuyen tinh tren 80 diem / 5 nguoi so voi may do tham chieu (SpO2 96-100 %).
+//    Giu he so goc 25 theo tai lieu, he so chan 110 -> 108,9. MAE so voi may tham chieu 1,47 % -> 0,99 %.
 //
 // Gui du lieu chay o task rieng tren core 0 de HTTP khong lam roi mau o loop() (core 1).
 // Ngoai ra moi 1 s gui goi song PPG 25 Hz toi /api/wave (cung host voi SERVER_URL) de web ve song mach.
@@ -35,6 +37,10 @@ const int PIN_SCL = 22;
 #define SWAP_RED_IR 0          // doi thanh 1 neu module dau nguoc 2 LED
 
 const uint32_t FINGER_IR_THRESHOLD = 50000;   // chinh theo so do thuc te
+
+// He so cong thuc SpO2 = SPO2_A - SPO2_B * R (xem trang "Mo hinh" tren web)
+const float SPO2_A = 108.9f;   // da hieu chuan (truoc: 110)
+const float SPO2_B = 25.0f;    // theo tai lieu, du lieu nguoi khoe manh khong du de uoc luong
 
 // Pin 2S (2 cell Li-ion noi tiep): cau chia ap R1 = 100k (tu cuc +), R2 = 33k (xuong GND) vao GPIO34
 // (ADC1, dung duoc khi bat WiFi). Pin day 8,4 V -> ~2,08 V tai GPIO34, an toan cho ESP32.
@@ -355,7 +361,7 @@ bool computeVitals(float &hr, float &spo2, float &pi, float &R) {
   if (hr < 35 || hr > 200) return false;
 
   R = (acR / dcR) / (acI / dcI);
-  spo2 = constrain(110.0f - 25.0f * R, 70.0f, 100.0f);
+  spo2 = constrain(SPO2_A - SPO2_B * R, 70.0f, 100.0f);
   pi = 100.0f * acI / dcI;
   return true;
 }

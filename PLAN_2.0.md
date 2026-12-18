@@ -33,7 +33,23 @@ Tài liệu này là kế hoạch, chưa có phần nào được code. Các m�
 
 ## 3. Các bước làm phương án A — hiệu chuẩn SpO₂
 
-> **Trạng thái:** A1 và A2 đã làm (firmware gửi `r`, `pi`; trang `/calibration` thu điểm và xuất CSV). Đã có máy tham chiếu. Việc tiếp theo: thu dữ liệu 8–10 người, sau đó làm A3.
+> **Trạng thái: đã xong A1–A4, A5 làm một phần.**
+> - A1, A2: firmware gửi `r`, `pi`; trang `/calibration` thu điểm và xuất CSV.
+> - Dữ liệu: **80 điểm từ 5 người** (dừng ở đây, không đo thêm). SpO₂ tham chiếu chỉ 96–100%.
+> - A3: phân tích bằng TypeScript ngay trên web (`lib/model.ts`, trang `/model`), không dùng Python.
+> - A4: firmware đổi công thức thành `SpO₂ = 108,9 − 25·R` (hằng `SPO2_A`, `SPO2_B`).
+> - A5: đã có trang **Mô hình**; chưa làm ghi chú trên thẻ SpO₂ và cột `R` trong Excel.
+>
+> **Kết quả** (so với máy tham chiếu):
+>
+> | Mô hình | MAE | Bỏ từng người (MAE) |
+> |---|---|---|
+> | Công thức tài liệu `110 − 25R` | 1,47% (đọc cao +1,08%) | — |
+> | **Hiệu chỉnh hệ số chặn `108,9 − 25R`** (đang dùng) | **0,99%** | **1,00%** |
+> | Hồi quy 2 hệ số `98,78 − 2,11R` | 0,69% | 0,79% |
+> | Luôn đoán bằng trung bình 97,85% | 0,71% | 0,75% |
+>
+> Hồi quy 2 hệ số không tốt hơn đoán bằng trung bình (tương quan R–SpO₂ chỉ −0,12) nên không dùng: dữ liệu người khỏe mạnh không đủ rộng để học độ dốc. Hệ số chặn ổn định (108,7–109,0 khi bỏ lần lượt từng người). Nhịp mạch: sai trung bình 1,95 bpm, lệch +0,3 bpm.
 
 ### Bước A1. Gửi thêm `R` lên web
 - Firmware đã tính sẵn `R` (và chỉ số tưới máu `pi`) nhưng chưa gửi.
